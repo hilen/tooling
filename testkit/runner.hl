@@ -1,0 +1,93 @@
+import std { file system process }
+
+compiler_path -> Result<Text> {
+    path = env("HILEN_TEST_COMPILER").value_or("hl")
+    if path.contains("/") {
+        return resolve_path(path)
+    }
+    Ok(path)
+}
+
+fixture_cache(cache: Text) -> Result<[Text: Text]> {
+    local = join_path(cache, "hilen/runtime")
+    if platform != "windows" and not folder_exists(local) {
+        shared = env("XDG_CACHE_HOME").value_or("")
+        if shared.is_empty {
+            shared = join_path(home?, ".cache")
+        }
+        archive_root = join_path(shared, "hilen/runtime")
+        make_folder(archive_root)?
+        make_folder(parent_folder(local))?
+        make_symlink(resolve_path(archive_root)?, local)?
+    }
+    Ok(["XDG_CACHE_HOME": cache])
+}
+
+temporary_folder -> Result<Text> {
+    created = capture("mktemp", ["-d" "/tmp/hilen.XXXXXXXX"])?
+    if created.code != 0 {
+        return Err(created.errors)
+    }
+    Ok(created.output.trim.clone())
+}
+
+discard_folder(root: Text) -> Result {
+    removed = capture("rm", ["-rf" root])?
+    if removed.code != 0 {
+        return Err(removed.errors)
+    }
+    Ok
+}
+
+test_certificate(root: Text) -> Result {
+    result = capture_with("openssl", [
+            "req" "-x509" "-newkey" "rsa:2048" "-nodes" "-days" "1"
+            "-subj" "/CN=localhost" "-addext" "subjectAltName=DNS:localhost"
+            "-addext" "basicConstraints=critical,CA:FALSE"
+            "-out" "cert.pem" "-keyout" "key.pem"
+        ], root, [:])?
+    if result.code != 0 {
+        return Err(result.errors)
+    }
+    Ok
+}
+
+ProjectStep {
+    Invoke([Text])
+    Write(Text Text)
+    Bytes(Text [U8])
+}
+
+run_project(compiler: Text, root: Text, files: [Text: Text], steps: [ProjectStep]) -> Result<[Captured]> {
+    for name in files.keys {
+        path = join_path(root, name.clone())
+        make_folder(parent_folder(path))?
+        write_file(path, files[name])?
+    }
+    results: [Captured] = []
+    for step in steps {
+        step {
+            Invoke(command) {
+                result = capture_with(compiler, command, root, fixture_cache(join_path(root, ".cache"))?)?
+                results.append(result)
+            }
+            Write(name content) { write_file(join_path(root, name.clone()), content)? }
+            Bytes(name data) { write_bytes(join_path(root, name.clone()), data)? }
+        }
+    }
+    Ok(results)
+}
+
+project_steps(files: [Text: Text], steps: [ProjectStep]) -> Result<[Captured]> {
+    compiler = compiler_path?
+    root = temporary_folder?
+    results = run_project(compiler, root.clone(), files, steps)
+    discard_folder(root)?
+    results
+}
+
+project_runs(files: [Text: Text], commands: [[Text]]) -> Result<[Captured]> {
+    steps: [ProjectStep] = []
+    for command in commands { steps.append(ProjectStep.Invoke(command.clone())) }
+    project_steps(files, steps)
+}
