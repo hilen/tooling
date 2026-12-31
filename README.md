@@ -8,4 +8,4 @@ Tools and CI can read the pinned config directly with `clang-format --style=file
 
 ## Source builds
 
-The library repos include [packages.mk](packages.mk) from a sibling `tooling` checkout. [portable.mk](portable.mk) prepares native sources. [checks.mk](checks.mk) runs document tests in temporary folders. The [testkit](testkit) package builds and runs temporary Hilen projects.
+The library repos include [packages.mk](packages.mk) from a sibling `tooling` checkout. [portable.mk](portable.mk) prepares native sources. [checks.mk](checks.mk) runs each document test directly in a temporary folder. The [testkit](testkit) package builds and runs temporary Hilen projects.
