@@ -23,21 +23,9 @@ fixture_cache(cache: Text) -> Result<[Text: Text]> {
     Ok(["XDG_CACHE_HOME": cache])
 }
 
-temporary_folder -> Result<Text> {
-    created = capture("mktemp", ["-d" "/tmp/hilen.XXXXXXXX"])?
-    if created.code != 0 {
-        return Err(created.errors)
-    }
-    Ok(created.output.trim.clone())
-}
+temporary_folder -> Result<Text> = temp_path(true)
 
-discard_folder(root: Text) -> Result {
-    removed = capture("rm", ["-rf" root])?
-    if removed.code != 0 {
-        return Err(removed.errors)
-    }
-    Ok
-}
+discard_folder(root: Text) -> Result = remove_tree(root)
 
 test_certificate(root: Text) -> Result {
     result = capture_with("openssl", [
